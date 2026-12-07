@@ -7,6 +7,8 @@ const STATUS_PRESENTATION = {
     erro: { label: "Com erro", icon: "!" },
 };
 
+const cardSignatures = new WeakMap();
+
 function createAction(label, modifier, onClick) {
     const button = document.createElement("button");
     button.type = "button";
@@ -16,20 +18,18 @@ function createAction(label, modifier, onClick) {
     return button;
 }
 
-function createThumbnail(video, actions) {
+function createThumbnail(video, onPlay, resumeProgress = 0) {
     const thumbnail = document.createElement("button");
     thumbnail.type = "button";
     thumbnail.className = "video-thumbnail";
     const presentation = STATUS_PRESENTATION[video.status];
 
-    if (video.status === "concluido" && actions.canEdit) {
+    if (video.status === "concluido") {
         thumbnail.setAttribute("aria-label", `Reproduzir ${video.titulo}`);
 
         const image = document.createElement("img");
         image.className = "video-thumbnail__image";
-        image.src =
-            video.caminho_thumbnail ??
-            `/videos/${encodeURIComponent(video.id)}/thumbnail.jpg`;
+        image.src = thumbnailSource(video);
         image.alt = "";
         image.loading = "lazy";
         image.addEventListener("error", () => {
@@ -37,7 +37,15 @@ function createThumbnail(video, actions) {
             thumbnail.classList.add("video-thumbnail--fallback");
         });
         thumbnail.append(image);
-        thumbnail.addEventListener("click", () => actions.onPlay(video));
+        thumbnail.addEventListener("click", () => onPlay(video));
+
+        const duration = formatDuration(video.duracao_segundos);
+        if (duration) {
+            const label = document.createElement("span");
+            label.className = "video-thumbnail__duration";
+            label.textContent = duration;
+            thumbnail.append(label);
+        }
     } else {
         thumbnail.disabled = true;
         thumbnail.setAttribute("aria-label", presentation.label);
@@ -49,14 +57,15 @@ function createThumbnail(video, actions) {
     statusIcon.textContent = presentation.icon;
     thumbnail.append(statusIcon);
 
-    if (video.status === "processando" && actions.canEdit) {
-        const progress = document.createElement("div");
+    if (video.status === "processando" || resumeProgress > 0) {
+        const progress = document.createElement("span");
         progress.className = "video-thumbnail__progress";
+        progress.classList.toggle("video-thumbnail__progress--resume", resumeProgress > 0);
         progress.setAttribute("aria-hidden", "true");
 
-        const fill = document.createElement("div");
+        const fill = document.createElement("span");
         fill.className = "video-thumbnail__progress-fill";
-        fill.style.width = `${Math.max(0, Math.min(100, video.progresso ?? 0))}%`;
+        fill.style.width = `${Math.max(0, Math.min(100, resumeProgress || video.progresso || 0))}%`;
         progress.append(fill);
         thumbnail.append(progress);
     }
@@ -86,18 +95,38 @@ function createVideoCard(video, actions) {
         video.status === "processando"
             ? `${Math.round(video.progresso ?? 0)}%`
             : STATUS_PRESENTATION[video.status].label;
-    heading.append(title, status);
+    heading.append(title);
 
     const metadata = document.createElement("p");
     metadata.className = "video-card__metadata";
     metadata.textContent = [
-        formatDuration(video.duracao_segundos),
+        actions.categoryName(video) || "Sem categoria",
         formatResolution(video.largura, video.altura),
         formatFileSize(video.tamanho_bytes),
         formatDate(video.data_upload),
     ].filter(Boolean).join(" • ");
 
+    const favorite = createAction(
+        actions.isFavorite(video.id) ? "★" : "☆",
+        "favorite",
+        () => actions.onToggleFavorite(video),
+    );
+    favorite.setAttribute("aria-label", `Favoritar ${video.titulo}`);
+    favorite.setAttribute("aria-pressed", String(actions.isFavorite(video.id)));
+    favorite.title = actions.isFavorite(video.id) ? "Remover dos favoritos" : "Adicionar aos favoritos";
+    heading.append(favorite);
     information.append(heading, metadata);
+
+    if (video.sinopse) {
+        const synopsis = document.createElement("p");
+        synopsis.className = "video-card__synopsis";
+        synopsis.textContent = video.sinopse;
+        information.append(synopsis);
+    }
+
+    if (video.status !== "concluido") {
+        information.append(status);
+    }
 
     if (video.status === "erro") {
         const error = document.createElement("p");
@@ -109,15 +138,7 @@ function createVideoCard(video, actions) {
 
     const actionBar = document.createElement("div");
     actionBar.className = "video-card__actions";
-    actionBar.append(
-        createAction(
-            actions.isFavorite(video.id) ? "★ Favorito" : "☆ Favoritar",
-            "favorite",
-            () => actions.onToggleFavorite(video),
-        ),
-    );
-
-    if (video.status === "concluido") {
+    if (video.status === "concluido" && actions.canEdit) {
         actionBar.append(
             createAction("Capa", "thumbnail", () =>
                 actions.onChangeThumbnail(video),
@@ -125,14 +146,7 @@ function createVideoCard(video, actions) {
         );
     }
 
-    if (video.status === "processando") {
-        actionBar.append(
-            createAction("Pausar", "pause", () => actions.onPause(video)),
-            createAction("Cancelar", "cancel", () => actions.onCancel(video)),
-        );
-    }
-
-    if (video.status === "aguardando" && actions.canEdit) {
+    if (actions.canEdit && ["processando", "aguardando"].includes(video.status)) {
         actionBar.append(
             createAction("Pausar", "pause", () => actions.onPause(video)),
             createAction("Cancelar", "cancel", () => actions.onCancel(video)),
@@ -160,19 +174,67 @@ function createVideoCard(video, actions) {
             createAction("Excluir", "delete", () => actions.onDelete(video)),
         );
     }
-    information.append(actionBar);
+    if (actionBar.childElementCount) {
+        const menu = document.createElement("details");
+        menu.className = "video-card__menu";
+        menu.dataset.dismissOutside = "";
+        const trigger = document.createElement("summary");
+        trigger.className = "icon-button";
+        trigger.textContent = "⋯";
+        trigger.setAttribute("aria-label", `Mais opções para ${video.titulo}`);
+        actionBar.addEventListener("click", (event) => {
+            if (event.target.closest("button")) {
+                menu.open = false;
+                if (!document.querySelector("dialog[open]")) {
+                    trigger.focus({ preventScroll: true });
+                }
+            }
+        });
+        menu.append(trigger, actionBar);
+        heading.append(menu);
+    }
 
-    card.append(createThumbnail(video, actions), information);
+    card.append(createThumbnail(video, actions.onPlay), information);
     return card;
 }
 
 export function renderVideoGrid(container, emptyState, videos, actions) {
-    const cards = videos.map((video) => createVideoCard(video, actions));
-    container.replaceChildren(...cards);
-    emptyState.hidden = cards.length > 0;
+    const currentCards = new Map([...container.children].map((card) => [card.dataset.videoId, card]));
+    for (const [index, video] of videos.entries()) {
+        const current = currentCards.get(video.id);
+        const signature = JSON.stringify([video, actions.isFavorite(video.id), actions.categoryName(video)]);
+        const card = cardSignatures.get(current) === signature ? current : createVideoCard(video, actions);
+        cardSignatures.set(card, signature);
+        if (current && current !== card) {
+            current.replaceWith(card);
+        }
+        if (container.children[index] !== card) {
+            container.insertBefore(card, container.children[index] ?? null);
+        }
+    }
+    while (container.children.length > videos.length) {
+        container.lastElementChild.remove();
+    }
+    emptyState.hidden = videos.length > 0;
 }
 
-function formatDuration(value) {
+export function createResumeCard(video, progress, onPlay) {
+    const card = document.createElement("article");
+    card.className = "watch-shelf__item";
+    const title = document.createElement("h3");
+    title.textContent = video.titulo;
+    title.title = video.titulo;
+    const thumbnail = createThumbnail(video, onPlay, progress);
+    thumbnail.setAttribute("aria-label", `Continuar ${video.titulo}`);
+    card.append(thumbnail, title);
+    return card;
+}
+
+export function thumbnailSource(video) {
+    return video.caminho_thumbnail ?? `/videos/${encodeURIComponent(video.id)}/thumbnail.jpg`;
+}
+
+export function formatDuration(value) {
     const totalSeconds = Math.round(Number(value));
 
     if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) {

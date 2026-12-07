@@ -1,60 +1,34 @@
-function createActionButton(label, className, onClick) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `category-action ${className}`;
-    button.textContent = label;
-    button.addEventListener("click", onClick);
-    return button;
-}
+export function renderManagerList(container, categories, { onEdit, onDelete }) {
+    const rows = categories.map((category) => {
+        const row = document.createElement("div");
+        row.className = "category-manager-list__row";
+        const name = document.createElement("span");
+        name.textContent = category.ordem ? `${category.ordem}. ${category.nome}` : category.nome;
+        row.append(name);
 
-function createCategoryItem(category, options) {
-    const item = document.createElement("div");
-    item.className = "category-item";
-    item.classList.toggle("category-item--active", options.isActive);
+        for (const [label, action] of [["Editar", onEdit], ["Excluir", onDelete]]) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "button button--secondary";
+            button.textContent = label;
+            button.setAttribute("aria-label", `${label} ${category.nome}`);
+            button.addEventListener("click", () => action(category));
+            row.append(button);
+        }
 
-    const selectButton = document.createElement("button");
-    selectButton.type = "button";
-    selectButton.className = "category-item__select";
-    selectButton.textContent = category.nome;
-    selectButton.addEventListener("click", () => options.onSelect(category));
+        return row;
+    });
 
-    if (category.id === null) {
-        item.append(selectButton);
-        return item;
-    }
-
-    const actions = document.createElement("div");
-    actions.className = "category-item__actions";
-    actions.append(
-        createActionButton("Editar", "category-action--edit", () =>
-            options.onEdit(category),
-        ),
-        createActionButton("Excluir", "category-action--delete", () =>
-            options.onDelete(category),
-        ),
-    );
-
-    item.append(selectButton, actions);
-    return item;
-}
-
-export function renderCategoryList(container, categories, options) {
-    const allCategories = { id: null, nome: "Todas as categorias" };
-    const items = [allCategories, ...categories].map((category) =>
-        createCategoryItem(category, {
-            ...options,
-            isActive: options.activeId === category.id,
-        }),
-    );
-
-    container.replaceChildren(...items);
+    container.replaceChildren(...rows);
 }
 
 export function renderCategoryOptions(select, categories) {
-    const withoutCategory = new Option("Sem categoria", "");
+    const selected = select.value;
+    const withoutCategory = new Option("Sem RPG", "");
     const options = categories.map(
         (category) => new Option(category.nome, String(category.id)),
     );
 
     select.replaceChildren(withoutCategory, ...options);
+    select.value = categories.some(({ id }) => String(id) === selected) ? selected : "";
 }

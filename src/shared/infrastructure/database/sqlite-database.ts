@@ -1,6 +1,6 @@
 import sqlite3 from 'sqlite3';
 
-export type SqlParameter = string | number | null;
+export type SqlParameter = string | number | Buffer | null;
 
 export interface SqlExecutionResult {
     readonly lastID: number;

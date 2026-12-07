@@ -1,89 +1,206 @@
-.category-list {
-    min-height: 0;
-    flex: 1;
-    overflow-y: auto;
+.catalog-form {
+    display: grid;
+    gap: 12px;
 }
 
-.category-item {
+.catalog-form__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.category-manager-list {
+    display: grid;
+    gap: 8px;
+}
+
+.category-manager-list:empty {
+    display: none;
+}
+
+.category-manager-list__row {
     display: flex;
     align-items: center;
-    border-radius: 10px;
-    color: var(--color-text-muted);
-    transition:
-        color var(--transition-fast),
-        background var(--transition-fast);
+    gap: 8px;
+    border-top: 1px solid var(--color-border);
+    padding-top: 8px;
 }
 
-.category-item:hover {
-    background: rgb(255 255 255 / 5%);
-    color: var(--color-text);
-}
-
-.category-item--active {
-    background: var(--color-primary);
-    color: white;
-    font-weight: 600;
-}
-
-.category-item--active:hover {
-    background: var(--color-primary-hover);
-}
-
-.category-item__select {
-    min-width: 0;
+.category-manager-list__row span {
     flex: 1;
+    overflow-wrap: anywhere;
+}
+
+.category-manager-list__row .button {
+    padding: 7px 9px;
+    font-size: 0.8rem;
+}
+
+.artwork-preview {
     overflow: hidden;
-    background: transparent;
-    color: inherit;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-small);
+    background: var(--color-background);
+}
+
+.artwork-preview img {
+    display: block;
+    width: 100%;
+    max-height: 205px;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+}
+
+.artwork-remove {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--color-text-muted);
+    font-size: 0.85rem;
+}
+
+.artwork-remove input {
+    width: auto;
+    accent-color: var(--color-primary);
+}
+
+.series-card {
+    position: relative;
+    display: flex;
+    aspect-ratio: 16 / 9;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 3px;
+    isolation: isolate;
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-small);
+    background: linear-gradient(145deg, #4b2b3c, #211822 75%);
+    color: var(--color-text);
     cursor: pointer;
-    padding: 12px 8px 12px 16px;
+    padding: clamp(10px, 1.2vw, 17px);
     text-align: left;
+    scroll-snap-align: start;
+}
+
+.series-card:hover {
+    border-color: var(--color-accent);
+}
+
+.series-card__art,
+.series-card img,
+.series-card::before {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.series-card__art {
+    z-index: -2;
+}
+
+.series-card img {
+    object-fit: cover;
+    transition: transform 300ms ease;
+}
+
+.series-card:hover img,
+.series-card:focus-visible img {
+    transform: scale(1.06);
+}
+
+.series-card::before {
+    z-index: -1;
+    background: linear-gradient(0deg, rgb(14 11 16 / 98%), rgb(14 11 16 / 65%) 38%, transparent 78%);
+    content: "";
+}
+
+.series-card strong {
+    overflow: hidden;
+    font-size: clamp(0.95rem, 1.5vw, 1.18rem);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.category-item__actions {
+.series-card span {
+    color: #e1d9df;
+    font-size: 0.75rem;
+}
+
+#rpgs .library-heading {
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+#rpgs .library-heading h2 {
+    margin-bottom: 0;
+}
+
+#rpgs .button {
+    font-size: 0.78rem;
+    padding: 8px 10px;
+}
+
+.series-shelf__controls {
     display: flex;
+    align-items: center;
+    justify-content: flex-end;
     gap: 4px;
-    padding-right: 8px;
+}
+
+.series-shelf__controls .icon-button {
+    width: 29px;
+    height: 31px;
+    border: 1px solid var(--color-border);
+    font-size: 1.5rem;
+    line-height: 1;
+}
+
+.series-shelf__controls .icon-button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+#series-list {
+    grid-auto-columns: clamp(165px, 22vw, 322px);
+    scroll-padding-inline: 3px;
+    scrollbar-width: none;
+}
+
+.series-shelf__viewport {
+    position: relative;
+}
+
+.series-shelf__viewport::before,
+.series-shelf__viewport::after {
+    position: absolute;
+    z-index: 1;
+    inset-block: 0;
+    width: clamp(26px, 5vw, 72px);
     opacity: 0;
+    content: "";
+    pointer-events: none;
     transition: opacity var(--transition-fast);
 }
 
-.category-item:hover .category-item__actions,
-.category-item:focus-within .category-item__actions {
+.series-shelf__viewport::before {
+    inset-inline-start: 0;
+    background: linear-gradient(to right, var(--color-background), transparent);
+}
+
+.series-shelf__viewport::after {
+    inset-inline-end: 0;
+    background: linear-gradient(to left, var(--color-background), transparent);
+}
+
+.series-shelf__viewport[data-more-before]::before,
+.series-shelf__viewport[data-more-after]::after {
     opacity: 1;
 }
 
-.category-action {
-    width: 28px;
-    height: 28px;
-    overflow: hidden;
-    border-radius: 4px;
-    background: rgb(0 0 0 / 22%);
-    color: transparent;
-    cursor: pointer;
-    font-size: 0;
-}
-
-.category-action::before {
-    color: white;
-    font-size: 0.8rem;
-}
-
-.category-action--edit::before {
-    content: "✎";
-}
-
-.category-action--delete::before {
-    content: "×";
-}
-
-.category-action--delete:hover {
-    background: var(--color-danger);
-}
-
-body[data-role="viewer"] .category-item__actions,
-body[data-role="viewer"] .category-manager {
-    display: none;
+.series-shelf__viewport:has(:focus-visible)::before,
+.series-shelf__viewport:has(:focus-visible)::after {
+    opacity: 0;
 }

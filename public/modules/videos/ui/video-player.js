@@ -1,29 +1,39 @@
+const resumeThreshold = 5;
+const endingThreshold = 10;
+
+function storageKey(videoId) {
+    return `rpgstream:playback:${videoId}`;
+}
+
+function readSavedPosition(videoId) {
+    try {
+        const value = Number(window.localStorage.getItem(storageKey(videoId)));
+        return Number.isFinite(value) ? value : 0;
+    } catch {
+        return 0;
+    }
+}
+
+export function readResumePosition(video) {
+    const position = readSavedPosition(video.id);
+    return position > resumeThreshold && position < video.duracao_segundos - endingThreshold
+        ? position
+        : 0;
+}
+
 export function createVideoPlayer({
     wrapper,
     videoElement,
     titleElement,
-    metadataElement,
     onPlaybackStarted = () => {},
 }) {
     let hls;
     let activeVideoId = null;
     let lastSavedSecond = -1;
-
-    function storageKey(videoId) {
-        return `rpgstream:playback:${videoId}`;
-    }
-
-    function readSavedPosition(videoId) {
-        try {
-            const value = Number(window.localStorage.getItem(storageKey(videoId)));
-            return Number.isFinite(value) ? value : 0;
-        } catch {
-            return 0;
-        }
-    }
+    let reportedPlayback = false;
 
     function savePosition() {
-        if (!activeVideoId || !Number.isFinite(videoElement.currentTime)) {
+        if (!activeVideoId || videoElement.ended || videoElement.currentTime <= 0 || !Number.isFinite(videoElement.currentTime)) {
             return;
         }
 
@@ -60,22 +70,43 @@ export function createVideoPlayer({
     videoElement.addEventListener("timeupdate", savePosition);
     videoElement.addEventListener("pause", savePosition);
     videoElement.addEventListener("ended", clearSavedPosition);
+    window.addEventListener("pagehide", savePosition);
+    videoElement.addEventListener("playing", () => {
+        if (!reportedPlayback && activeVideoId !== null) {
+            reportedPlayback = true;
+            onPlaybackStarted(activeVideoId);
+        }
+    });
+
+    function unloadSource() {
+        videoElement.onloadedmetadata = null;
+        videoElement.pause();
+        hls?.destroy();
+        hls = undefined;
+        if (videoElement.hasAttribute("src")) {
+            videoElement.removeAttribute("src");
+            videoElement.load();
+        }
+    }
+
+    function startPlayback() {
+        void videoElement.play().catch(() => {
+            // Os controles nativos continuam disponíveis se o navegador bloquear o autoplay.
+        });
+    }
 
     function loadSource(source) {
         if (window.Hls?.isSupported()) {
-            hls?.destroy();
             hls = new window.Hls();
             hls.loadSource(source);
             hls.attachMedia(videoElement);
-            hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
-                void videoElement.play();
-            });
+            hls.on(window.Hls.Events.MANIFEST_PARSED, startPlayback);
             return;
         }
 
         if (videoElement.canPlayType("application/vnd.apple.mpegurl")) {
             videoElement.src = source;
-            void videoElement.play();
+            startPlayback();
             return;
         }
 
@@ -85,36 +116,28 @@ export function createVideoPlayer({
     return {
         play(video) {
             savePosition();
+            activeVideoId = null;
+            unloadSource();
             activeVideoId = video.id;
-            onPlaybackStarted(video.id);
             lastSavedSecond = -1;
-            wrapper.hidden = false;
+            reportedPlayback = false;
             titleElement.textContent = video.titulo;
-            metadataElement.textContent = [
-                video.categoria_nome || "Sem categoria",
-                formatDate(video.data_upload),
-                formatDuration(video.duracao_segundos),
-                formatResolution(video.largura, video.altura),
-            ].filter(Boolean).join(" • ");
 
             const savedPosition = readSavedPosition(video.id);
-            videoElement.addEventListener(
-                "loadedmetadata",
-                () => {
-                    if (
-                        savedPosition > 5 &&
-                        savedPosition < videoElement.duration - 10
-                    ) {
-                        videoElement.currentTime = savedPosition;
-                    }
-                },
-                { once: true },
-            );
+            videoElement.onloadedmetadata = () => {
+                videoElement.onloadedmetadata = null;
+                if (
+                    savedPosition > resumeThreshold &&
+                    savedPosition < videoElement.duration - endingThreshold
+                ) {
+                    videoElement.currentTime = savedPosition;
+                }
+            };
             loadSource(
                 video.caminho_playlist ??
                     `/videos/${encodeURIComponent(video.id)}/playlist.m3u8`,
             );
-            window.scrollTo({ top: 0, behavior: "smooth" });
+            wrapper.hidden = false;
         },
 
         getCurrentTime() {
@@ -123,34 +146,7 @@ export function createVideoPlayer({
 
         seekTo(timeSeconds) {
             videoElement.currentTime = Number(timeSeconds);
-            void videoElement.play();
+            startPlayback();
         },
     };
-}
-
-function formatDuration(value) {
-    const totalSeconds = Math.round(Number(value));
-
-    if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) {
-        return "";
-    }
-
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-
-    return hours > 0
-        ? `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
-        : `${minutes}:${String(seconds).padStart(2, "0")}`;
-}
-
-function formatResolution(width, height) {
-    return width && height ? `${width}×${height}` : "";
-}
-
-function formatDate(value) {
-    const date = new Date(value);
-    return Number.isNaN(date.valueOf())
-        ? value
-        : new Intl.DateTimeFormat("pt-BR").format(date);
 }

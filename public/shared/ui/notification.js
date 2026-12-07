@@ -9,8 +9,10 @@ export function showNotification(message, type = "info") {
         type === "error",
     );
     notification.hidden = false;
+    notification.showPopover?.();
 
     hideTimer = window.setTimeout(() => {
+        notification.hidePopover?.();
         notification.hidden = true;
     }, 4_000);
 }

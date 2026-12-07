@@ -1,4 +1,5 @@
 import { SqliteDatabase } from '../../../../shared/infrastructure/database/sqlite-database.js';
+import { EntityNotFoundError } from '../../../../shared/domain/errors.js';
 import {
     VideoDetails,
     VideoListItem,
@@ -27,6 +28,9 @@ interface VideoRow {
     readonly altura: number | null;
     readonly tamanho_bytes: number | null;
     readonly mensagem_erro: string | null;
+    readonly arco_id: number | null;
+    readonly episodio_numero: number | null;
+    readonly sinopse: string;
 }
 
 function restoreVideo(row: VideoRow): Video {
@@ -43,6 +47,7 @@ function restoreVideo(row: VideoRow): Video {
         height: row.altura,
         sizeBytes: row.tamanho_bytes,
         errorMessage: row.mensagem_erro,
+        episode: { arcId: row.arco_id, episodeNumber: row.episodio_numero, synopsis: row.sinopse },
     });
 }
 
@@ -66,9 +71,12 @@ export class SqliteVideoRepository
                     largura,
                     altura,
                     tamanho_bytes,
-                    mensagem_erro
+                    mensagem_erro,
+                    arco_id,
+                    episodio_numero,
+                    sinopse
                 )
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 video.id,
                 video.title,
@@ -82,6 +90,9 @@ export class SqliteVideoRepository
                 video.height,
                 video.sizeBytes,
                 video.errorMessage,
+                video.episodeMetadata.arcId,
+                video.episodeMetadata.episodeNumber,
+                video.episodeMetadata.synopsis,
             ],
         );
     }
@@ -101,7 +112,7 @@ export class SqliteVideoRepository
                 largura,
                 altura,
                 tamanho_bytes,
-                mensagem_erro
+                mensagem_erro, arco_id, episodio_numero, sinopse
              FROM videos
              WHERE id = ?`,
             [id],
@@ -113,9 +124,7 @@ export class SqliteVideoRepository
     async save(video: Video): Promise<void> {
         await this.database.execute(
             `UPDATE videos
-             SET titulo = ?,
-                 caminho_playlist = ?,
-                 categoria_id = ?,
+             SET caminho_playlist = ?,
                  status = ?,
                  progresso = ?,
                  duracao_segundos = ?,
@@ -125,9 +134,7 @@ export class SqliteVideoRepository
                  mensagem_erro = ?
              WHERE id = ?`,
             [
-                video.title,
                 video.playlistPath,
-                video.categoryId,
                 video.status,
                 video.progress,
                 video.durationSeconds,
@@ -138,6 +145,16 @@ export class SqliteVideoRepository
                 video.id,
             ],
         );
+    }
+
+    async saveDetails(video: Video): Promise<void> {
+        const { arcId, episodeNumber, synopsis } = video.episodeMetadata;
+        const result = await this.database.execute(
+            `UPDATE videos SET titulo = ?, categoria_id = ?, arco_id = ?, episodio_numero = ?, sinopse = ?
+             WHERE id = ? AND excluido_em IS NULL`,
+            [video.title, video.categoryId, arcId, episodeNumber, synopsis, video.id],
+        );
+        if (!result.changes) throw new EntityNotFoundError('Vídeo não encontrado.');
     }
 
     async delete(id: string): Promise<boolean> {
@@ -266,7 +283,7 @@ export class SqliteVideoRepository
                 largura,
                 altura,
                 tamanho_bytes,
-                mensagem_erro
+                mensagem_erro, arco_id, episodio_numero, sinopse
              FROM videos
              ${
                  categoryFilter
@@ -300,6 +317,7 @@ export class SqliteVideoRepository
                 v.altura,
                 v.tamanho_bytes,
                 v.mensagem_erro,
+                v.arco_id, v.episodio_numero, v.sinopse,
                 c.nome AS categoria_nome
              FROM videos v
              LEFT JOIN categorias c ON v.categoria_id = c.id

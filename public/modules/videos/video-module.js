@@ -1,6 +1,7 @@
 import { videosApi } from "./api/videos-api.js";
-import { renderVideoGrid } from "./ui/video-grid.js";
+import { formatDuration, renderVideoGrid } from "./ui/video-grid.js";
 import { createVideoPlayer } from "./ui/video-player.js";
+import { createSeriesShowcase } from "./ui/series-showcase.js";
 import {
     getErrorMessage,
     showNotification,
@@ -8,13 +9,19 @@ import {
 
 const FAVORITES_STORAGE_KEY = "rpgstream:favorites";
 const WATCHED_STORAGE_KEY = "rpgstream:watched";
+const SERIES_LIST_STORAGE_KEY = "rpgstream:series-list";
 
-export function createVideoModule({ getCategories, currentUser }) {
+export function createVideoModule({ getCategories, getArcs, onEditSeries, currentUser, page, seriesId, watchId }) {
     const grid = document.querySelector("#video-grid");
     const emptyState = document.querySelector("#video-empty");
     const gridTitle = document.querySelector("#video-grid-title");
+    const arcFilter = document.querySelector("#arc-filter");
+    const uploadDialog = document.querySelector("#upload-dialog");
     const uploadForm = document.querySelector("#upload-form");
     const uploadButton = document.querySelector("#upload-button");
+    const uploadCategory = document.querySelector("#upload-category");
+    const uploadArc = document.querySelector("#upload-arc");
+    const uploadEpisode = document.querySelector("#upload-episode");
     const uploadProgress = document.querySelector("#upload-progress");
     const uploadProgressFill = document.querySelector(
         "#upload-progress-fill",
@@ -35,6 +42,13 @@ export function createVideoModule({ getCategories, currentUser }) {
     const editForm = document.querySelector("#video-edit-form");
     const editTitleInput = document.querySelector("#video-edit-title");
     const editCategorySelect = document.querySelector("#video-edit-category");
+    const editArc = document.querySelector("#video-edit-arc");
+    const editEpisode = document.querySelector("#video-edit-episode");
+    const editSynopsis = document.querySelector("#video-edit-synopsis");
+    const synopsisControls = document.querySelector("#synopsis-controls");
+    const synopsisMinutes = document.querySelector("#synopsis-minutes");
+    const synopsisButton = document.querySelector("#generate-synopsis");
+    const synopsisStatus = document.querySelector("#synopsis-status");
     const editCancelButton = document.querySelector("#video-edit-cancel");
     const editCloseButton = document.querySelector("#video-edit-close");
     const thumbnailDialog = document.querySelector("#thumbnail-dialog");
@@ -52,25 +66,37 @@ export function createVideoModule({ getCategories, currentUser }) {
     const markerList = document.querySelector("#marker-list");
     const markerCurrentButton = document.querySelector("#marker-at-current-time");
     const notificationsButton = document.querySelector("#enable-notifications");
+    const episodeSelector = document.querySelector("#player-episode-select");
+    const playerClose = document.querySelector("#player-close");
     const canEdit = ["admin", "editor"].includes(currentUser.role);
+    const synopsisFormHint = synopsisStatus.textContent;
     const favoriteIds = readStoredIds(FAVORITES_STORAGE_KEY);
     const watchedIds = readStoredIds(WATCHED_STORAGE_KEY);
+    const savedSeries = readStoredIds(SERIES_LIST_STORAGE_KEY);
+    const query = new URLSearchParams(location.search);
+    const showcase = createSeriesShowcase({
+        page, seriesId, getCategories, getArcs, compareEpisodes, savedSeries, canEdit,
+        listOnly: page === "home" && query.has("lista"),
+        saveSeries: () => saveStoredIds(SERIES_LIST_STORAGE_KEY, savedSeries),
+        onPlay: openWatchPage,
+        onEdit: onEditSeries,
+    });
     const player = createVideoPlayer({
         wrapper: document.querySelector("#player-wrapper"),
         videoElement: document.querySelector("#video-player"),
         titleElement: document.querySelector("#playing-title"),
-        metadataElement: document.querySelector("#playing-meta"),
         onPlaybackStarted: markWatched,
     });
     let activeVideo = null;
+    let synopsisRequest = 0;
 
     const state = {
-        activeCategoryId: null,
         videos: [],
+        arc: "",
         search: "",
         status: "todos",
-        sort: "recentes",
-        view: "todos",
+        sort: page === "series" ? "episodios" : "recentes",
+        view: query.get("view") === "favoritos" ? "favoritos" : "todos",
         page: 1,
         pageSize: 12,
     };
@@ -84,7 +110,7 @@ export function createVideoModule({ getCategories, currentUser }) {
         refreshButton.disabled = true;
 
         try {
-            const videos = await videosApi.list(state.activeCategoryId);
+            const videos = await videosApi.list();
 
             if (generation !== refreshGeneration) {
                 return;
@@ -104,9 +130,51 @@ export function createVideoModule({ getCategories, currentUser }) {
         }
     }
 
+    function renderArcFilter() {
+        const arcs = getArcs(seriesId);
+        const options = [new Option("Todos os arcos", ""), ...arcs.map((arc) => new Option(arc.nome, String(arc.id))), new Option("Sem arco", "sem-arco")];
+        arcFilter.replaceChildren(...options);
+        if (!options.some(({ value }) => value === state.arc)) state.arc = "";
+        arcFilter.value = state.arc;
+        document.querySelector("#library-arc").hidden = arcs.length === 0;
+    }
+
+    function updateEpisodeFields(category, arc, number, selected = "") {
+        arc.replaceChildren(new Option("Sem arco", ""), ...getArcs(category.value).map(({ id, nome }) => new Option(nome, String(id))));
+        arc.value = [...arc.options].some(({ value }) => value === selected) ? selected : "";
+        arc.disabled = number.disabled = !category.value;
+        if (!category.value) number.value = "";
+    }
+
+    function categoryName(video) {
+        return getCategories().find(({ id }) => id === video.categoria_id)?.nome;
+    }
+
+    function episodeName(video) {
+        const arc = getArcs(video.categoria_id).find(({ id }) => id === video.arco_id)?.nome;
+        const number = video.episodio_numero ? `Episódio ${video.episodio_numero}` : "";
+        return [arc, number].filter(Boolean).join(" • ") || categoryName(video) || "";
+    }
+
+    function compareEpisodes(first, second) {
+        const arcs = getArcs(first.categoria_id);
+        const arcOrder = (video) => arcs.find(({ id }) => id === video.arco_id)?.ordem ?? Infinity;
+        return (arcOrder(first) - arcOrder(second)) ||
+            ((first.episodio_numero ?? Infinity) - (second.episodio_numero ?? Infinity)) ||
+            (new Date(first.data_upload) - new Date(second.data_upload));
+    }
+
     function renderLibrary() {
+        if (page === "watch") return;
+        showcase.render(state.videos);
+        if (page === "home") return;
+        if (page === "series") renderArcFilter();
         const normalizedSearch = normalizeText(state.search);
-        const visibleVideos = state.videos
+        const categoryVideos = page === "series"
+            ? state.videos.filter(({ categoria_id }) => categoria_id === seriesId)
+            : state.videos;
+        const visibleVideos = categoryVideos
+            .filter(({ arco_id }) => !state.arc || (state.arc === "sem-arco" ? arco_id == null : String(arco_id) === state.arc))
             .filter(
                 (video) =>
                     state.status === "todos" ||
@@ -140,7 +208,7 @@ export function createVideoModule({ getCategories, currentUser }) {
         );
 
         renderVideoGrid(grid, emptyState, pageVideos, {
-            onPlay: playVideo,
+            onPlay: openWatchPage,
             onEdit: editVideo,
             onDelete: deleteVideo,
             onToggleFavorite: toggleFavorite,
@@ -150,15 +218,17 @@ export function createVideoModule({ getCategories, currentUser }) {
             onCancel: (video) => controlQueue(video, "cancel"),
             onHistory: showHistory,
             isFavorite: (id) => favoriteIds.has(id),
+            categoryName: episodeName,
             canEdit,
         });
+        gridTitle.textContent = state.view === "favoritos" ? "Favoritos" : page === "series" ? "Episódios" : "Biblioteca";
         videoCount.textContent =
-            visibleVideos.length === state.videos.length
-                ? `${state.videos.length} vídeo(s)`
-                : `${visibleVideos.length} de ${state.videos.length}`;
+            visibleVideos.length === 1 ? "1 vídeo" : `${visibleVideos.length} vídeos`;
         emptyState.textContent = normalizedSearch
             ? "Nenhum vídeo corresponde à pesquisa."
-            : "Nenhum vídeo encontrado nesta seleção.";
+            : state.view === "favoritos"
+              ? "Nenhum favorito nesta seleção. Use a estrela para salvar um vídeo."
+              : "Nenhum vídeo encontrado nesta seleção.";
         pagination.hidden = visibleVideos.length <= state.pageSize;
         previousPageButton.disabled = state.page <= 1;
         nextPageButton.disabled = state.page >= totalPages;
@@ -166,6 +236,7 @@ export function createVideoModule({ getCategories, currentUser }) {
     }
 
     function compareVideos(first, second) {
+        if (state.sort === "episodios") return compareEpisodes(first, second);
         if (state.sort === "titulo") {
             return first.titulo.localeCompare(second.titulo, "pt-BR", {
                 sensitivity: "base",
@@ -199,14 +270,55 @@ export function createVideoModule({ getCategories, currentUser }) {
         );
     }
 
-    async function playVideo(video) {
+    function openWatchPage(video) {
+        location.assign(`/assistir/${encodeURIComponent(video.id)}`);
+    }
+
+    async function playVideo(id) {
+        let started = false;
         try {
-            activeVideo = await videosApi.details(video.id);
+            activeVideo = await videosApi.details(id);
+            if (activeVideo.status !== "concluido") throw new Error("Este episódio ainda não está pronto para reprodução.");
             player.play(activeVideo);
-            await loadMarkers(activeVideo.id);
+            started = true;
+            document.title = `${activeVideo.titulo} · RPGStream`;
+            document.querySelector("#playing-meta").textContent = [episodeName(activeVideo), formatDuration(activeVideo.duracao_segundos)].filter(Boolean).join(" • ");
+            const synopsis = document.querySelector("#playing-synopsis");
+            synopsis.textContent = activeVideo.sinopse;
+            synopsis.hidden = !activeVideo.sinopse;
+            renderEpisodeSelector(activeVideo);
+            markerList.textContent = "Carregando marcadores…";
+            await loadMarkers(id);
         } catch (error) {
-            showNotification(getErrorMessage(error), "error");
+            if (started) {
+                markerList.textContent = getErrorMessage(error);
+            } else {
+                const message = document.querySelector("#watch-error");
+                message.textContent = getErrorMessage(error);
+                message.hidden = false;
+            }
         }
+    }
+
+    function renderEpisodeSelector(video) {
+        if (!video.categoria_id) return;
+        playerClose.href = `/series/${video.categoria_id}`;
+        playerClose.textContent = "← Voltar para o RPG";
+        const episodes = state.videos.filter((item) => item.categoria_id === video.categoria_id && item.status === "concluido").sort(compareEpisodes);
+        if (!episodes.some(({ id }) => id === video.id)) episodes.push(video);
+
+        const groups = [...getArcs(video.categoria_id), { id: null, nome: "Sem arco" }].map((arc) => {
+            const group = document.createElement("optgroup");
+            group.label = arc.nome;
+            group.append(...episodes.filter(({ arco_id }) => (arco_id ?? null) === arc.id).map((episode) => {
+                const title = episode.episodio_numero ? `${episode.episodio_numero}. ${episode.titulo}` : episode.titulo;
+                return new Option(title, episode.id);
+            }));
+            return group;
+        });
+        episodeSelector.replaceChildren(...groups.filter(({ childElementCount }) => childElementCount));
+        episodeSelector.value = video.id;
+        document.querySelector("#player-episodes").hidden = false;
     }
 
     async function controlQueue(video, action) {
@@ -245,6 +357,7 @@ export function createVideoModule({ getCategories, currentUser }) {
 
     async function loadMarkers(videoId) {
         const markers = await videosApi.markers(videoId);
+        if (activeVideo?.id !== videoId) return;
         markerList.replaceChildren(
             ...markers.map((marker) => createMarker(marker, videoId)),
         );
@@ -348,6 +461,7 @@ export function createVideoModule({ getCategories, currentUser }) {
     }
 
     function toggleFavorite(video) {
+        const restoreFocus = document.activeElement?.classList.contains("video-action--favorite");
         if (favoriteIds.has(video.id)) {
             favoriteIds.delete(video.id);
         } else {
@@ -356,6 +470,10 @@ export function createVideoModule({ getCategories, currentUser }) {
 
         saveStoredIds(FAVORITES_STORAGE_KEY, favoriteIds);
         renderLibrary();
+        if (restoreFocus) {
+            const button = grid.querySelector(`[data-video-id="${CSS.escape(video.id)}"] .video-action--favorite`);
+            (button ?? gridTitle).focus({ preventScroll: true });
+        }
     }
 
     function changeThumbnail(video) {
@@ -421,6 +539,14 @@ export function createVideoModule({ getCategories, currentUser }) {
 
         editTitleInput.value = video.titulo;
         editCategorySelect.replaceChildren(...options);
+        editEpisode.value = video.episodio_numero ?? "";
+        editSynopsis.value = video.sinopse ?? "";
+        updateEpisodeFields(editCategorySelect, editArc, editEpisode, String(video.arco_id ?? ""));
+        synopsisControls.hidden = video.status !== "concluido";
+        synopsisStatus.textContent = synopsisFormHint;
+        synopsisButton.disabled = false;
+        synopsisMinutes.disabled = false;
+        synopsisMinutes.value = "30";
         editDialog.showModal();
         editTitleInput.focus();
     }
@@ -447,6 +573,9 @@ export function createVideoModule({ getCategories, currentUser }) {
             await videosApi.update(editingVideo.id, {
                 titulo: title,
                 categoria_id: categoryId,
+                arco_id: editArc.value || null,
+                episodio_numero: editEpisode.value || null,
+                sinopse: editSynopsis.value,
             });
             editDialog.close();
             editingVideo = null;
@@ -459,7 +588,35 @@ export function createVideoModule({ getCategories, currentUser }) {
 
     function closeEditDialog() {
         editDialog.close();
-        editingVideo = null;
+    }
+
+    async function suggestSynopsis() {
+        if (!editingVideo) return;
+        const id = editingVideo.id;
+        const minutes = Number(synopsisMinutes.value);
+        const request = ++synopsisRequest;
+        synopsisStatus.textContent = "Analisando o trecho inicial e preparando a sinopse…";
+        synopsisButton.disabled = true;
+        synopsisMinutes.disabled = true;
+        try {
+            let job = await videosApi.generateSynopsis(id, minutes);
+            while (job.state === "running" && request === synopsisRequest) {
+                await new Promise((resolve) => setTimeout(resolve, 2500));
+                if (request !== synopsisRequest) return;
+                job = await videosApi.synopsisStatus(id, minutes);
+            }
+            if (request !== synopsisRequest) return;
+            if (job.state !== "completed") throw new Error(job.error);
+            editSynopsis.value = job.synopsis;
+            synopsisStatus.textContent = "Rascunho inserido. Revise antes de salvar.";
+        } catch (error) {
+            if (request === synopsisRequest) synopsisStatus.textContent = getErrorMessage(error);
+        } finally {
+            if (request === synopsisRequest) {
+                synopsisButton.disabled = false;
+                synopsisMinutes.disabled = false;
+            }
+        }
     }
 
     async function deleteVideo(video) {
@@ -508,17 +665,20 @@ export function createVideoModule({ getCategories, currentUser }) {
         );
         formData.append(
             "categoria_id",
-            document.querySelector("#upload-category").value,
+            uploadCategory.value,
         );
+        formData.append("arco_id", uploadArc.value);
+        formData.append("episodio_numero", uploadEpisode.value);
 
         uploadButton.disabled = true;
 
         try {
             const result = await videosApi.upload(formData, updateProgress);
-            uploadStatus.textContent =
-                "Upload concluído. A conversão está sendo acompanhada abaixo.";
+            uploadStatus.textContent = "";
+            uploadDialog.close();
+            showNotification("Upload concluído. Vídeo adicionado à fila de conversão.");
             uploadForm.reset();
-            state.sort = "recentes";
+            state.sort = page === "series" ? "episodios" : "recentes";
             state.page = 1;
             sortSelect.value = state.sort;
             await refresh();
@@ -526,10 +686,10 @@ export function createVideoModule({ getCategories, currentUser }) {
             const uploadedCard = grid.querySelector(
                 `.video-card[data-video-id="${CSS.escape(result.videoId)}"]`,
             );
-            uploadedCard?.scrollIntoView({ behavior: "smooth", block: "center" });
+            uploadedCard?.scrollIntoView({ block: "center" });
         } catch (error) {
-            uploadStatus.textContent = "";
-            showNotification(getErrorMessage(error), "error");
+            uploadStatus.textContent = getErrorMessage(error);
+            if (!uploadDialog.open) showNotification(getErrorMessage(error), "error");
         } finally {
             uploadButton.disabled = false;
             window.setTimeout(() => {
@@ -571,7 +731,34 @@ export function createVideoModule({ getCategories, currentUser }) {
     return {
         async initialize() {
             uploadForm.addEventListener("submit", submitUpload);
-            document.querySelector("#upload-section").hidden = !canEdit;
+            sortSelect.querySelector('[value="episodios"]').hidden = page !== "series";
+            sortSelect.value = state.sort;
+            viewFilter.value = state.view;
+            uploadDialog.addEventListener("close", () => {
+                uploadStatus.textContent = "";
+            });
+            document.querySelector('[data-open-dialog="upload-dialog"]').addEventListener("click", () => {
+                const category = seriesId ?? activeVideo?.categoria_id;
+                if (getCategories().some(({ id }) => id === category) && !uploadCategory.value) uploadCategory.value = String(category);
+                updateEpisodeFields(uploadCategory, uploadArc, uploadEpisode, uploadArc.value || state.arc);
+            });
+            uploadCategory.addEventListener("change", () => updateEpisodeFields(uploadCategory, uploadArc, uploadEpisode));
+            editCategorySelect.addEventListener("change", () => updateEpisodeFields(editCategorySelect, editArc, editEpisode));
+            editDialog.addEventListener("close", () => {
+                editingVideo = null;
+                synopsisRequest += 1;
+            });
+            synopsisButton.addEventListener("click", () => void suggestSynopsis());
+            episodeSelector.addEventListener("change", () => openWatchPage({ id: episodeSelector.value }));
+            arcFilter.addEventListener("change", () => {
+                state.arc = arcFilter.value;
+                state.page = 1;
+                renderLibrary();
+            });
+            document.querySelector("#focus-search").addEventListener("click", () => {
+                if (page !== "library" && page !== "series") location.assign("/biblioteca?search=1");
+                else searchInput.focus();
+            });
             markerForm.hidden = !canEdit;
             markerCurrentButton.hidden = !canEdit;
             markerForm.addEventListener("submit", submitMarker);
@@ -636,14 +823,11 @@ export function createVideoModule({ getCategories, currentUser }) {
                 }
             });
             await refresh();
+            if (watchId !== null) await playVideo(watchId);
+            if (location.hash === "#biblioteca") document.getElementById("biblioteca").scrollIntoView();
+            if (location.hash === "#rpgs" && page === "home") document.getElementById("rpgs").scrollIntoView();
+            if (query.has("search") && page === "library") searchInput.focus();
             connectProcessingEvents();
-        },
-
-        async selectCategory(selection) {
-            state.activeCategoryId = selection.id;
-            state.page = 1;
-            gridTitle.textContent = selection.name;
-            await refresh();
         },
 
         refresh,
