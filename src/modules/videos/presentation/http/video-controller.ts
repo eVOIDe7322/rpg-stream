@@ -11,9 +11,11 @@ import {
     UpdateVideo,
     UpdateVideoThumbnail,
     UploadVideo,
+    parseEpisodeIndex,
 } from '../../application/video-use-cases.js';
 import { DomainValidationError } from '../../../../shared/domain/errors.js';
 import { VideoProcessingQueue } from '../../application/video-processing-queue.js';
+import { UpdateVideoProperties } from '../../domain/video.js';
 
 function parseOptionalCategoryId(value: unknown): number | undefined {
     if (value === undefined) {
@@ -68,21 +70,13 @@ export class VideoController {
             !Array.isArray(request.body)
                 ? request.body
                 : {};
-        const changes: {
-            title?: string;
-            categoryId?: number | null;
-        } = {};
-
-        if (hasProperty(body, 'titulo')) {
-            changes.title = body.titulo;
-        }
-
-        if (hasProperty(body, 'categoria_id')) {
-            changes.categoryId =
-                body.categoria_id === null
-                    ? null
-                    : parseOptionalCategoryId(body.categoria_id);
-        }
+        const changes: UpdateVideoProperties = {
+            title: body.titulo,
+            categoryId: body.categoria_id === null ? null : parseOptionalCategoryId(body.categoria_id),
+            arcId: hasProperty(body, 'arco_id') ? parseEpisodeIndex(body.arco_id) : undefined,
+            episodeNumber: hasProperty(body, 'episodio_numero') ? parseEpisodeIndex(body.episodio_numero) : undefined,
+            synopsis: body.sinopse,
+        };
 
         await this.updateVideo.execute(request.params.id, changes);
         response.json({ message: 'Vídeo atualizado com sucesso.' });
@@ -184,6 +178,8 @@ export class VideoController {
             temporaryFile: request.file.path,
             title: request.body.titulo,
             categoryId: request.body.categoria_id,
+            arcId: request.body.arco_id,
+            episodeNumber: request.body.episodio_numero,
         });
 
         response.status(202).json({

@@ -28,9 +28,16 @@ export interface RestoreVideoProperties {
     readonly height: number | null;
     readonly sizeBytes: number | null;
     readonly errorMessage: string | null;
+    readonly episode?: EpisodeMetadata;
 }
 
-export interface UpdateVideoProperties {
+export interface EpisodeMetadata {
+    readonly arcId: number | null;
+    readonly episodeNumber: number | null;
+    readonly synopsis: string;
+}
+
+export interface UpdateVideoProperties extends Partial<EpisodeMetadata> {
     readonly title?: string;
     readonly categoryId?: number | null;
 }
@@ -49,6 +56,7 @@ export class Video {
         private videoHeight: number | null,
         private videoSizeBytes: number | null,
         private videoErrorMessage: string | null,
+        private episode: EpisodeMetadata = { arcId: null, episodeNumber: null, synopsis: '' },
     ) {}
 
     static createProcessing(
@@ -103,6 +111,7 @@ export class Video {
             properties.height,
             properties.sizeBytes,
             properties.errorMessage,
+            properties.episode,
         );
     }
 
@@ -146,16 +155,31 @@ export class Video {
         return this.videoErrorMessage;
     }
 
+    get episodeMetadata(): EpisodeMetadata {
+        return this.episode;
+    }
+
     update(properties: UpdateVideoProperties): void {
-        if (properties.title !== undefined) {
-            this.videoTitle = Video.normalizeTitle(properties.title);
+        const title = properties.title === undefined ? this.title : Video.normalizeTitle(properties.title);
+        const categoryId = properties.categoryId === undefined ? this.categoryId : Video.normalizeCategoryId(properties.categoryId);
+        const sameCategory = categoryId === this.categoryId;
+        const arcId = properties.arcId === undefined ? (sameCategory ? this.episode.arcId : null) : properties.arcId;
+        const episodeNumber = properties.episodeNumber === undefined ? (sameCategory ? this.episode.episodeNumber : null) : properties.episodeNumber;
+        const synopsis = properties.synopsis === undefined ? this.episode.synopsis : properties.synopsis;
+
+        if (arcId !== null && (!categoryId || !Number.isSafeInteger(arcId) || arcId < 1)) {
+            throw new DomainValidationError('Escolha um arco válido para o RPG.');
+        }
+        if (episodeNumber !== null && (!categoryId || !Number.isSafeInteger(episodeNumber) || episodeNumber < 1)) {
+            throw new DomainValidationError('Informe um número de episódio positivo para o RPG.');
+        }
+        if (typeof synopsis !== 'string' || synopsis.trim().length > 240) {
+            throw new DomainValidationError('A sinopse deve ter até 240 caracteres.');
         }
 
-        if (properties.categoryId !== undefined) {
-            this.videoCategoryId = Video.normalizeCategoryId(
-                properties.categoryId,
-            );
-        }
+        this.videoTitle = title;
+        this.videoCategoryId = categoryId;
+        this.episode = { arcId, episodeNumber, synopsis: synopsis.trim() };
     }
 
     markAsCompleted(playlistPath: string): void {

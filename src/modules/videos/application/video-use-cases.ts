@@ -4,7 +4,7 @@ import {
     EntityNotFoundError,
 } from '../../../shared/domain/errors.js';
 import { VideoRepository } from '../domain/video-repository.js';
-import { Video } from '../domain/video.js';
+import { UpdateVideoProperties, Video } from '../domain/video.js';
 import {
     VideoDetails,
     VideoListItem,
@@ -44,7 +44,7 @@ export class UpdateVideo {
 
     async execute(
         id: string,
-        changes: { title?: string; categoryId?: number | null },
+        changes: UpdateVideoProperties,
     ): Promise<void> {
         const video = await this.videos.findById(id);
 
@@ -53,7 +53,7 @@ export class UpdateVideo {
         }
 
         video.update(changes);
-        await this.videos.save(video);
+        await this.videos.saveDetails(video);
     }
 }
 
@@ -313,6 +313,8 @@ export interface UploadVideoInput {
     readonly temporaryFile: string;
     readonly title?: string;
     readonly categoryId?: string | number | null;
+    readonly arcId?: unknown;
+    readonly episodeNumber?: unknown;
 }
 
 export class UploadVideo {
@@ -332,6 +334,7 @@ export class UploadVideo {
     ): Promise<{ videoId: string }> {
         const videoId = randomUUID();
         let outputPrepared = false;
+        let videoRecorded = false;
 
         try {
             const title = input.title?.trim() || `Vídeo ${videoId}`;
@@ -346,8 +349,13 @@ export class UploadVideo {
                 categoryId,
                 metadata,
             );
+            video.update({
+                arcId: parseEpisodeIndex(input.arcId),
+                episodeNumber: parseEpisodeIndex(input.episodeNumber),
+            });
 
             await this.videos.add(video);
+            videoRecorded = true;
             await this.jobs.add(video.id, input.temporaryFile);
             await this.history.add({
                 videoId: video.id,
@@ -359,6 +367,7 @@ export class UploadVideo {
 
             return { videoId };
         } catch (error) {
+            if (videoRecorded) await this.videos.delete(videoId);
             if (outputPrepared) {
                 await this.storage.deleteVideo(videoId);
             }
@@ -408,4 +417,13 @@ export class UploadVideo {
         return categoryId;
     }
 
+}
+
+export function parseEpisodeIndex(value: unknown): number | null {
+    if (value === undefined || value === null || value === '') return null;
+    const number = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
+    if (!Number.isSafeInteger(number) || number < 1) {
+        throw new DomainValidationError('Informe um arco ou número de episódio válido.');
+    }
+    return number;
 }

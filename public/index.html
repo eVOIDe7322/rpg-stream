@@ -15,65 +15,109 @@
         <script src="/vendor/hls.min.js"></script>
         <script type="module" src="/app/bootstrap.js"></script>
     </head>
-    <body>
-        <aside class="sidebar">
-            <a class="logo" href="/" aria-label="Página inicial">
-                <span class="logo__mark" aria-hidden="true">▶</span>
-                RPGStream
-            </a>
-
-            <div id="current-user" class="current-user"></div>
-
-            <section
-                class="sidebar__navigation"
-                aria-labelledby="navigation-title"
-            >
-                <h2 class="section-title" id="navigation-title">
-                    Navegação
-                </h2>
-                <nav
-                    id="category-list"
-                    class="category-list"
-                    aria-label="Categorias"
-                ></nav>
-            </section>
-
-            <section
-                class="category-manager"
-                aria-labelledby="category-manager-title"
-            >
-                <h2 class="section-title" id="category-manager-title">
-                    Gerenciar
-                </h2>
-                <form id="category-form">
-                    <label class="sr-only" for="new-category-name">
-                        Nova categoria
-                    </label>
-                    <input
-                        id="new-category-name"
-                        name="name"
-                        type="text"
-                        placeholder="Nova categoria..."
-                        autocomplete="off"
-                    />
-                    <button class="button button--compact" type="submit">
-                        Adicionar
+    <body data-page="loading">
+        <header class="site-header">
+            <div class="site-header__inner">
+                <a class="logo" href="/" aria-label="RPGStream, página inicial">
+                    <span class="logo__mark" aria-hidden="true"><i class="play-icon"></i></span>
+                    <span>RPG<span class="logo__accent">Stream</span></span>
+                </a>
+                <nav class="site-nav" aria-label="Navegação principal">
+                    <a href="/">Início</a>
+                    <a href="/#rpgs">RPGs</a>
+                    <a href="/?lista=1#rpgs">Minha lista</a>
+                    <a href="/biblioteca">Biblioteca</a>
+                </nav>
+                <div class="site-header__actions">
+                    <button id="focus-search" class="icon-button" type="button" aria-label="Pesquisar vídeos" title="Pesquisar vídeos">
+                        <i class="search-icon" aria-hidden="true"></i>
                     </button>
-                </form>
-            </section>
-        </aside>
+                    <button class="button button--secondary site-header__admin" data-open-dialog="admin-dialog" type="button" aria-label="Administração" hidden>
+                        <span aria-hidden="true">Administração</span><span aria-hidden="true">Admin</span>
+                    </button>
+                    <button class="button site-header__upload" data-open-dialog="upload-dialog" type="button" aria-label="Enviar vídeo" title="Enviar vídeo" hidden>
+                        <span aria-hidden="true">+</span><span>Enviar vídeo</span>
+                    </button>
+                    <div id="current-user" class="current-user" hidden>
+                        <span class="current-user__avatar" aria-hidden="true"></span>
+                        <span class="current-user__name"></span>
+                    </div>
+                </div>
+            </div>
+        </header>
 
-        <main class="main-content">
+        <dialog id="category-dialog" class="modal" aria-labelledby="category-manager-title">
+            <div class="modal__content">
+                <div class="modal__heading">
+                    <h2 id="category-manager-title">Gerenciar RPGs</h2>
+                    <button class="modal__close" data-close-dialog type="button" aria-label="Fechar">×</button>
+                </div>
+                <form id="category-form" class="catalog-form">
+                    <label class="field"><span>Nome do RPG</span>
+                        <input id="new-category-name" name="nome" maxlength="120" required />
+                    </label>
+                    <label class="field"><span>Descrição do RPG</span>
+                        <textarea name="descricao" maxlength="1000" rows="3" placeholder="Apresente o mundo e a premissa da campanha."></textarea>
+                    </label>
+                    <label class="field"><span>Imagem de fundo</span>
+                        <input name="imagem" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="category-artwork-help" />
+                    </label>
+                    <p class="muted modal__description" id="category-artwork-help">JPG, PNG ou WebP de até 8 MB. Prefira uma imagem horizontal.</p>
+                    <div class="artwork-preview" id="category-artwork-preview" hidden>
+                        <img alt="Prévia da imagem de fundo" />
+                    </div>
+                    <label class="artwork-remove" id="category-artwork-remove" hidden>
+                        <input name="remover_imagem" type="checkbox" value="1" /> Remover imagem atual
+                    </label>
+                    <div class="catalog-form__actions">
+                        <button id="category-cancel-edit" class="button button--secondary" type="button" hidden>Cancelar edição</button>
+                        <button class="button" type="submit">Criar RPG</button>
+                    </div>
+                </form>
+                <div id="category-manager-list" class="category-manager-list"></div>
+            </div>
+        </dialog>
+
+        <dialog id="arc-dialog" class="modal" aria-labelledby="arc-manager-title">
+            <div class="modal__content">
+                <div class="modal__heading">
+                    <h2 id="arc-manager-title">Gerenciar arcos</h2>
+                    <button class="modal__close" data-close-dialog type="button" aria-label="Fechar">×</button>
+                </div>
+                <form id="arc-form" class="catalog-form">
+                    <label class="field"><span>Nome do arco</span>
+                        <input name="nome" maxlength="120" required />
+                    </label>
+                    <label class="field"><span>Ordem na série</span>
+                        <input name="ordem" type="number" min="1" step="1" value="1" required />
+                    </label>
+                    <div class="catalog-form__actions">
+                        <button id="arc-cancel-edit" class="button button--secondary" type="button" hidden>Cancelar edição</button>
+                        <button class="button" type="submit">Criar arco</button>
+                    </div>
+                </form>
+                <div id="arc-manager-list" class="category-manager-list"></div>
+            </div>
+        </dialog>
+
+        <main class="main-content" id="inicio">
             <section
                 id="player-wrapper"
                 class="player"
                 aria-labelledby="playing-title"
                 hidden
             >
-                <video id="video-player" controls></video>
+                <div class="player__bar">
+                    <a class="button button--secondary" id="player-close" href="/">← Voltar ao catálogo</a>
+                    <label class="player__episodes" id="player-episodes" hidden>
+                        <span>Episódio</span><select id="player-episode-select"></select>
+                    </label>
+                </div>
+                <video id="video-player" controls playsinline></video>
                 <div class="player__details">
                     <h1 id="playing-title"></h1>
                     <p id="playing-meta" class="muted"></p>
+                    <p id="playing-synopsis" class="playing-synopsis" hidden></p>
                     <section class="markers" aria-labelledby="markers-title">
                         <div class="markers__heading">
                             <h2 id="markers-title">Marcadores</h2>
@@ -108,245 +152,339 @@
                 </div>
             </section>
 
-            <section
-                id="upload-section"
-                class="upload-card"
-                aria-labelledby="upload-title"
-            >
-                <h2 class="section-title" id="upload-title">
-                    Enviar novo conteúdo
-                </h2>
-                <form id="upload-form" class="upload-form">
-                    <label class="field">
-                        <span>Título</span>
-                        <input
-                            id="upload-title-input"
-                            name="title"
-                            type="text"
-                            placeholder="Ex.: Sessão 01 — Introdução"
-                        />
-                    </label>
+            <p id="watch-error" class="empty-state watch-error" role="status" hidden></p>
 
-                    <label class="field">
-                        <span>Categoria</span>
-                        <select
-                            id="upload-category"
-                            name="categoryId"
-                        ></select>
-                    </label>
+            <section id="featured" class="featured" aria-labelledby="featured-title">
+                <div class="featured__art" aria-hidden="true"></div>
+                <div class="featured__content">
+                    <p class="featured__label" id="featured-label" hidden>Em destaque</p>
+                    <h1 id="featured-title">RPGStream</h1>
+                    <p class="featured__meta" id="featured-meta" hidden></p>
+                    <p class="featured__description" id="featured-description" hidden></p>
+                    <div class="featured__actions">
+                        <button class="button button--watch" id="featured-play" type="button" hidden>
+                            <i class="play-icon" aria-hidden="true"></i><span>Assistir</span>
+                        </button>
+                        <button class="button button--secondary" id="featured-details" type="button" aria-haspopup="dialog" hidden>Mais informações</button>
+                        <a class="button button--secondary" id="featured-browse" href="#rpgs">Explorar RPGs</a>
+                        <button class="button button--secondary" data-open-dialog="arc-dialog" type="button" hidden>Gerenciar arcos</button>
+                        <button class="button button--secondary" id="featured-series-edit" data-open-dialog="category-dialog" type="button" hidden>Editar RPG</button>
+                    </div>
+                </div>
+            </section>
 
-                    <label class="field">
-                        <span>Arquivo de vídeo</span>
-                        <input
-                            id="upload-file"
-                            name="video"
-                            type="file"
-                            accept="video/*"
-                            required
-                        />
-                    </label>
+            <dialog id="upload-dialog" class="modal" aria-labelledby="upload-title">
+                <div class="modal__content">
+                    <div class="modal__heading">
+                        <h2 id="upload-title">Enviar vídeo</h2>
+                        <button class="modal__close" data-close-dialog type="button" aria-label="Fechar">×</button>
+                    </div>
+                    <form id="upload-form" class="upload-form">
+                        <label class="field">
+                            <span>Título</span>
+                            <input
+                                id="upload-title-input"
+                                name="title"
+                                type="text"
+                                placeholder="Ex.: Sessão 01 — Introdução"
+                            />
+                        </label>
 
-                    <button
-                        id="upload-button"
-                        class="button"
-                        type="submit"
-                    >
-                        Upload
-                    </button>
-                </form>
+                        <label class="field">
+                            <span>RPG</span>
+                            <select
+                                id="upload-category"
+                                name="categoryId"
+                            ></select>
+                        </label>
 
-                <div
-                    id="upload-progress"
-                    class="progress"
-                    role="progressbar"
-                    aria-label="Progresso do upload"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                    aria-valuenow="0"
-                    hidden
-                >
+                        <div class="episode-fields">
+                            <label class="field"><span>Arco</span><select id="upload-arc"></select></label>
+                            <label class="field"><span>Número do episódio</span><input id="upload-episode" type="number" min="1" step="1" placeholder="Opcional" /></label>
+                        </div>
+
+                        <label class="field">
+                            <span>Arquivo de vídeo</span>
+                            <input
+                                id="upload-file"
+                                name="video"
+                                type="file"
+                                accept="video/*"
+                                required
+                            />
+                        </label>
+
+                        <button
+                            id="upload-button"
+                            class="button"
+                            type="submit"
+                        >
+                            Enviar vídeo
+                        </button>
+                    </form>
+
                     <div
-                        id="upload-progress-fill"
-                        class="progress__fill"
-                    ></div>
-                </div>
-                <p
-                    id="upload-status"
-                    class="upload-status muted"
-                    aria-live="polite"
-                ></p>
-            </section>
-
-            <section id="admin-panel" class="admin-panel" hidden>
-                <div class="admin-panel__heading">
-                    <div>
-                        <span class="admin-panel__eyebrow">Administração</span>
-                        <h2>Painel da biblioteca</h2>
-                    </div>
-                    <button
-                        id="admin-refresh"
-                        class="button button--secondary"
-                        type="button"
+                        id="upload-progress"
+                        class="progress"
+                        role="progressbar"
+                        aria-label="Progresso do upload"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-valuenow="0"
+                        hidden
                     >
-                        Atualizar painel
-                    </button>
+                        <div
+                            id="upload-progress-fill"
+                            class="progress__fill"
+                        ></div>
+                    </div>
+                    <p
+                        id="upload-status"
+                        class="upload-status muted"
+                        aria-live="polite"
+                    ></p>
                 </div>
+            </dialog>
 
-                <div class="admin-summary">
-                    <article><span>Armazenamento</span><strong id="admin-storage">—</strong></article>
-                    <article><span>Fila</span><strong id="admin-queue">—</strong></article>
-                    <article><span>Erros do FFmpeg</span><strong id="admin-errors">—</strong></article>
-                    <article><span>Lixeira</span><strong id="admin-trash-summary">—</strong></article>
-                </div>
-
-                <div class="admin-columns">
-                    <section class="admin-card">
-                        <h3>Espaço por categoria</h3>
-                        <div id="admin-category-storage" class="admin-list"></div>
-                    </section>
-                    <section class="admin-card">
-                        <h3>Vídeos maiores</h3>
-                        <div id="admin-largest-videos" class="admin-list"></div>
-                    </section>
-                </div>
-
-                <div class="admin-columns">
-                    <section class="admin-card">
-                        <h3>Backup e restauração</h3>
-                        <p class="muted">O backup inclui banco, capas, vídeos e lixeira.</p>
-                        <button id="admin-backup-button" class="button" type="button">
-                            Baixar backup completo
-                        </button>
-                        <form id="admin-restore-form" class="admin-form">
-                            <input name="backup" type="file" accept=".zip,application/zip" required />
-                            <button class="button button--secondary" type="submit">
-                                Preparar restauração
+            <dialog id="admin-dialog" class="modal modal--admin" aria-labelledby="admin-title">
+                <div class="modal__content">
+                    <div class="modal__heading">
+                        <h2 id="admin-title">Administração da biblioteca</h2>
+                        <button class="modal__close" data-close-dialog type="button" aria-label="Fechar">×</button>
+                    </div>
+                    <section id="admin-panel" class="admin-panel" hidden>
+                        <div class="admin-panel__heading">
+                            <button
+                                id="admin-refresh"
+                                class="button button--secondary"
+                                type="button"
+                            >
+                                Atualizar painel
                             </button>
-                        </form>
-                    </section>
+                        </div>
 
-                    <section class="admin-card">
-                        <h3>Novo usuário</h3>
-                        <form id="admin-user-form" class="admin-form">
-                            <input name="nome" placeholder="Usuário" minlength="3" required />
-                            <input name="senha" type="password" placeholder="Senha (mín. 8)" minlength="8" required />
-                            <select name="papel">
-                                <option value="viewer">Viewer — somente leitura</option>
-                                <option value="editor">Editor — gerencia conteúdo</option>
-                                <option value="admin">Admin — acesso completo</option>
-                            </select>
-                            <button class="button" type="submit">Criar usuário</button>
-                        </form>
-                        <div id="admin-user-list" class="admin-list"></div>
+                        <div class="admin-summary">
+                            <article><span>Armazenamento</span><strong id="admin-storage">—</strong></article>
+                            <article><span>Fila</span><strong id="admin-queue">—</strong></article>
+                            <article><span>Erros do FFmpeg</span><strong id="admin-errors">—</strong></article>
+                            <article><span>Lixeira</span><strong id="admin-trash-summary">—</strong></article>
+                        </div>
+
+                        <div class="admin-columns">
+                            <section class="admin-card">
+                                <h3>Espaço por categoria</h3>
+                                <div id="admin-category-storage" class="admin-list"></div>
+                            </section>
+                            <section class="admin-card">
+                                <h3>Vídeos maiores</h3>
+                                <div id="admin-largest-videos" class="admin-list"></div>
+                            </section>
+                        </div>
+
+                        <div class="admin-columns">
+                            <section class="admin-card">
+                                <h3>Backup e restauração</h3>
+                                <p class="muted">O backup inclui banco, capas, vídeos e lixeira.</p>
+                                <button id="admin-backup-button" class="button" type="button">
+                                    Baixar backup completo
+                                </button>
+                                <form id="admin-restore-form" class="admin-form">
+                                    <input name="backup" type="file" accept=".zip,application/zip" required />
+                                    <button class="button button--secondary" type="submit">
+                                        Preparar restauração
+                                    </button>
+                                </form>
+                            </section>
+
+                            <section class="admin-card">
+                                <h3>Novo usuário</h3>
+                                <form id="admin-user-form" class="admin-form">
+                                    <input name="nome" placeholder="Usuário" minlength="3" required />
+                                    <input name="senha" type="password" placeholder="Senha (mín. 8)" minlength="8" required />
+                                    <select name="papel">
+                                        <option value="viewer">Viewer — somente leitura</option>
+                                        <option value="editor">Editor — gerencia conteúdo</option>
+                                        <option value="admin">Admin — acesso completo</option>
+                                    </select>
+                                    <button class="button" type="submit">Criar usuário</button>
+                                </form>
+                                <div id="admin-user-list" class="admin-list"></div>
+                            </section>
+                        </div>
+
+                        <section class="admin-card">
+                            <h3>Lixeira recuperável</h3>
+                            <div id="admin-trash-list" class="admin-list"></div>
+                        </section>
                     </section>
                 </div>
+            </dialog>
 
-                <section class="admin-card">
-                    <h3>Lixeira recuperável</h3>
-                    <div id="admin-trash-list" class="admin-list"></div>
+            <div class="catalog">
+                <section id="continue-watching" class="watch-shelf" aria-labelledby="continue-title" hidden>
+                    <h2 id="continue-title">Continuar assistindo</h2>
+                    <div id="continue-list" class="watch-shelf__list" role="region" aria-labelledby="continue-title" tabindex="0"></div>
                 </section>
-            </section>
 
-            <section aria-labelledby="video-grid-title">
-                <div class="library-heading">
-                    <h2 class="section-title" id="video-grid-title">
-                        Todos os vídeos
-                    </h2>
-                    <span id="video-count" class="library-count"></span>
-                </div>
+                <section id="rpgs" class="watch-shelf" aria-labelledby="series-title" hidden>
+                    <div class="library-heading">
+                        <h2 id="series-title" tabindex="-1">RPGs</h2>
+                        <div class="series-shelf__controls">
+                            <button class="button button--secondary" data-open-dialog="category-dialog" type="button" hidden>Gerenciar RPGs</button>
+                            <button class="icon-button" id="series-previous" type="button" aria-label="RPGs anteriores" hidden>‹</button>
+                            <button class="icon-button" id="series-next" type="button" aria-label="Mais RPGs" hidden>›</button>
+                        </div>
+                    </div>
+                    <div class="series-shelf__viewport">
+                        <div id="series-list" class="watch-shelf__list" role="region" aria-labelledby="series-title" tabindex="0"></div>
+                    </div>
+                    <p id="series-empty" class="empty-state" hidden></p>
+                </section>
 
-                <div class="library-toolbar" aria-label="Filtros da biblioteca">
-                    <label class="field library-toolbar__search">
-                        <span>Pesquisar</span>
-                        <input
-                            id="video-search"
-                            type="search"
-                            placeholder="Buscar por título..."
-                            autocomplete="off"
-                        />
-                    </label>
+                <section id="biblioteca" aria-labelledby="video-grid-title" hidden>
+                    <div class="library-heading">
+                        <h2 class="section-title" id="video-grid-title" tabindex="-1">
+                            Biblioteca
+                        </h2>
+                        <span id="video-count" class="library-count"></span>
+                    </div>
 
-                    <label class="field">
-                        <span>Situação</span>
-                        <select id="video-status-filter">
-                            <option value="todos">Todos</option>
-                            <option value="concluido">Prontos</option>
-                            <option value="processando">Processando</option>
-                            <option value="erro">Com erro</option>
-                        </select>
-                    </label>
+                    <div class="library-controls">
+                        <label class="field library-arc" id="library-arc" hidden>
+                            <span class="sr-only">Arco</span><select id="arc-filter"></select>
+                        </label>
+                        <label class="field library-toolbar__search">
+                            <span class="sr-only">Pesquisar vídeos</span>
+                            <i class="search-icon" aria-hidden="true"></i>
+                            <input
+                                id="video-search"
+                                type="search"
+                                placeholder="Buscar vídeos"
+                                autocomplete="off"
+                            />
+                        </label>
+                        <details class="library-filters" data-dismiss-outside>
+                            <summary class="button button--secondary">Filtros</summary>
+                            <div class="library-toolbar" aria-label="Filtros da biblioteca">
 
-                    <label class="field">
-                        <span>Ordenar</span>
-                        <select id="video-sort">
-                            <option value="recentes">Mais recentes</option>
-                            <option value="titulo">Título</option>
-                            <option value="duracao">Duração</option>
-                        </select>
-                    </label>
+                                <label class="field">
+                                    <span>Situação</span>
+                                    <select id="video-status-filter">
+                                        <option value="todos">Todos</option>
+                                        <option value="concluido">Prontos</option>
+                                        <option value="processando">Processando</option>
+                                        <option value="erro">Com erro</option>
+                                    </select>
+                                </label>
 
-                    <label class="field">
-                        <span>Visualização</span>
-                        <select id="video-view-filter">
-                            <option value="todos">Todos</option>
-                            <option value="favoritos">Favoritos</option>
-                            <option value="nao_assistidos">Não assistidos</option>
-                        </select>
-                    </label>
+                                <label class="field">
+                                    <span>Ordenar</span>
+                                    <select id="video-sort">
+                                        <option value="episodios" hidden>Ordem dos episódios</option>
+                                        <option value="recentes">Mais recentes</option>
+                                        <option value="titulo">Título</option>
+                                        <option value="duracao">Duração</option>
+                                    </select>
+                                </label>
 
-                    <div class="library-toolbar__actions">
+                                <label class="field">
+                                    <span>Visualização</span>
+                                    <select id="video-view-filter">
+                                        <option value="todos">Todos</option>
+                                        <option value="favoritos">Favoritos</option>
+                                        <option value="nao_assistidos">Não assistidos</option>
+                                    </select>
+                                </label>
+
+                                <div class="library-toolbar__actions">
+                                    <button
+                                        id="enable-notifications"
+                                        class="button button--secondary"
+                                        type="button"
+                                    >
+                                        Notificações
+                                    </button>
+                                    <button
+                                        id="library-export"
+                                        class="button button--secondary"
+                                        type="button"
+                                    >
+                                        Exportar
+                                    </button>
+                                    <button
+                                        id="video-refresh"
+                                        class="button button--secondary"
+                                        type="button"
+                                    >
+                                        Atualizar
+                                    </button>
+                                </div>
+                            </div>
+                        </details>
+                    </div>
+
+                    <div id="video-grid" class="video-grid"></div>
+                    <p id="video-empty" class="empty-state" aria-live="polite" hidden>
+                        Nenhum vídeo encontrado.
+                    </p>
+                    <nav
+                        id="video-pagination"
+                        class="video-pagination"
+                        aria-label="Paginação dos vídeos"
+                        hidden
+                    >
                         <button
-                            id="enable-notifications"
+                            id="video-previous-page"
                             class="button button--secondary"
                             type="button"
                         >
-                            Notificações
+                            Anterior
                         </button>
+                        <span id="video-page-status"></span>
                         <button
-                            id="library-export"
+                            id="video-next-page"
                             class="button button--secondary"
                             type="button"
                         >
-                            Exportar
+                            Próxima
                         </button>
-                        <button
-                            id="video-refresh"
-                            class="button button--secondary"
-                            type="button"
-                        >
-                            Atualizar
-                        </button>
+                    </nav>
+                </section>
+            </div>
+        </main>
+
+        <dialog id="series-dialog" class="modal series-dialog" aria-labelledby="series-dialog-title">
+            <button class="modal__close series-dialog__close" data-close-dialog type="button" aria-label="Fechar detalhes">×</button>
+            <div class="series-dialog__hero">
+                <div class="series-dialog__art" aria-hidden="true"></div>
+                <div class="series-dialog__heading">
+                    <h2 id="series-dialog-title"></h2>
+                    <div class="series-dialog__actions">
+                        <button id="series-dialog-play" class="button button--watch" type="button"><i class="play-icon" aria-hidden="true"></i><span>Assistir</span></button>
+                        <button id="series-dialog-favorite" class="button button--secondary" type="button" aria-pressed="false"><span aria-hidden="true">+</span> Minha lista</button>
                     </div>
                 </div>
-
-                <div id="video-grid" class="video-grid"></div>
-                <p id="video-empty" class="empty-state" aria-live="polite" hidden>
-                    Nenhum vídeo encontrado.
-                </p>
-                <nav
-                    id="video-pagination"
-                    class="video-pagination"
-                    aria-label="Paginação dos vídeos"
-                    hidden
-                >
-                    <button
-                        id="video-previous-page"
-                        class="button button--secondary"
-                        type="button"
-                    >
-                        Anterior
-                    </button>
-                    <span id="video-page-status"></span>
-                    <button
-                        id="video-next-page"
-                        class="button button--secondary"
-                        type="button"
-                    >
-                        Próxima
-                    </button>
-                </nav>
-            </section>
-        </main>
+            </div>
+            <div class="series-dialog__body">
+                <div class="series-dialog__overview">
+                    <p id="series-dialog-meta" class="series-dialog__meta"></p>
+                    <button class="button button--secondary" id="series-dialog-edit" type="button" hidden>Editar RPG</button>
+                </div>
+                <p id="series-dialog-description" class="series-dialog__description" hidden></p>
+                <div class="series-dialog__episodes-heading">
+                    <h3>Episódios</h3>
+                    <label class="field" id="series-dialog-arc-field" hidden>
+                        <span class="sr-only">Filtrar episódios por arco</span>
+                        <select id="series-dialog-arc"></select>
+                    </label>
+                </div>
+                <ol id="series-dialog-episodes" class="series-dialog__episodes"></ol>
+                <p id="series-dialog-empty" class="empty-state" hidden></p>
+                <div class="series-dialog__footer">
+                    <a class="button button--secondary" id="series-dialog-page" href="/">Abrir página do RPG</a>
+                </div>
+            </div>
+        </dialog>
 
         <dialog id="video-edit-dialog" class="modal">
             <form id="video-edit-form" class="modal__content">
@@ -371,9 +509,28 @@
                 </label>
 
                 <label class="field">
-                    <span>Categoria</span>
+                    <span>RPG</span>
                     <select id="video-edit-category"></select>
                 </label>
+                <div class="episode-fields">
+                    <label class="field"><span>Arco</span><select id="video-edit-arc"></select></label>
+                    <label class="field"><span>Número do episódio</span><input id="video-edit-episode" type="number" min="1" step="1" /></label>
+                </div>
+                <label class="field"><span>Sinopse sem spoilers</span>
+                    <textarea id="video-edit-synopsis" rows="2" maxlength="240"></textarea>
+                </label>
+                <div id="synopsis-controls">
+                    <div class="synopsis-options">
+                        <label class="field"><span>Trecho para análise</span>
+                            <select id="synopsis-minutes">
+                                <option value="30">Primeiros 30 minutos</option>
+                                <option value="60">Primeira hora</option>
+                            </select>
+                        </label>
+                        <button class="button button--secondary" id="generate-synopsis" type="button">Sugerir sinopse com IA</button>
+                    </div>
+                    <p class="muted modal__description" id="synopsis-status" role="status">Envia apenas o áudio do trecho para criar um rascunho da sinopse.</p>
+                </div>
 
                 <div class="modal__actions">
                     <button
@@ -455,6 +612,7 @@
             class="notification"
             role="status"
             aria-live="polite"
+            popover="manual"
             hidden
         ></div>
     </body>

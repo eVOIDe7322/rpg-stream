@@ -4,6 +4,7 @@ export interface VideoRepository {
     add(video: Video): Promise<void>;
     findById(id: string): Promise<Video | null>;
     save(video: Video): Promise<void>;
+    saveDetails(video: Video): Promise<void>;
     updateProgress(id: string, progress: number): Promise<void>;
     updateMetadata(id: string, metadata: VideoMediaMetadata): Promise<void>;
     findIdsMissingMetadata(): Promise<string[]>;

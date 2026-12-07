@@ -4,29 +4,20 @@ interface TableColumn {
     readonly name: string;
 }
 
-async function addMissingVideoColumns(
+async function addMissingColumns(
     database: SqliteDatabase,
+    table: 'videos' | 'categorias',
+    columns: ReadonlyArray<readonly [string, string]>,
 ): Promise<void> {
     const existingColumns = new Set(
-        (await database.all<TableColumn>('PRAGMA table_info(videos)')).map(
+        (await database.all<TableColumn>(`PRAGMA table_info(${table})`)).map(
             (column) => column.name,
         ),
     );
-    const columns: ReadonlyArray<readonly [string, string]> = [
-        ['progresso', 'INTEGER NOT NULL DEFAULT 0'],
-        ['duracao_segundos', 'REAL'],
-        ['largura', 'INTEGER'],
-        ['altura', 'INTEGER'],
-        ['tamanho_bytes', 'INTEGER'],
-        ['mensagem_erro', 'TEXT'],
-        ['excluido_em', 'TEXT'],
-        ['excluir_apos', 'TEXT'],
-    ];
-
     for (const [name, definition] of columns) {
         if (!existingColumns.has(name)) {
             await database.execute(
-                `ALTER TABLE videos ADD COLUMN ${name} ${definition}`,
+                `ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`,
             );
         }
     }
@@ -41,6 +32,22 @@ export async function initializeSchema(
         CREATE TABLE IF NOT EXISTS categorias (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             nome TEXT UNIQUE NOT NULL
+        )
+    `);
+
+    await addMissingColumns(database, 'categorias', [
+        ['descricao', "TEXT NOT NULL DEFAULT ''"],
+        ['imagem_fundo', 'BLOB'],
+        ['imagem_tipo', 'TEXT'],
+        ['imagem_versao', 'INTEGER NOT NULL DEFAULT 0'],
+    ]);
+    await database.execute(`
+        CREATE TABLE IF NOT EXISTS arcos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            categoria_id INTEGER NOT NULL REFERENCES categorias(id) ON DELETE CASCADE,
+            nome TEXT NOT NULL,
+            ordem INTEGER NOT NULL DEFAULT 1 CHECK (ordem > 0),
+            UNIQUE (categoria_id, nome)
         )
     `);
 
@@ -64,7 +71,32 @@ export async function initializeSchema(
         )
     `);
 
-    await addMissingVideoColumns(database);
+    await addMissingColumns(database, 'videos', [
+        ['progresso', 'INTEGER NOT NULL DEFAULT 0'],
+        ['duracao_segundos', 'REAL'],
+        ['largura', 'INTEGER'],
+        ['altura', 'INTEGER'],
+        ['tamanho_bytes', 'INTEGER'],
+        ['mensagem_erro', 'TEXT'],
+        ['excluido_em', 'TEXT'],
+        ['excluir_apos', 'TEXT'],
+        ['arco_id', 'INTEGER REFERENCES arcos(id) ON DELETE SET NULL'],
+        ['episodio_numero', 'INTEGER CHECK (episodio_numero > 0)'],
+        ['sinopse', "TEXT NOT NULL DEFAULT ''"],
+    ]);
+    for (const [name, operation] of [['insert', 'INSERT'], ['update', 'UPDATE OF arco_id, categoria_id']]) {
+        await database.execute(`
+            CREATE TRIGGER IF NOT EXISTS videos_validar_arco_${name}
+            BEFORE ${operation} ON videos
+            WHEN NEW.arco_id IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM arcos WHERE id = NEW.arco_id AND categoria_id = NEW.categoria_id
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'O arco selecionado não pertence a este RPG.');
+            END
+        `);
+    }
+    await database.execute('CREATE INDEX IF NOT EXISTS idx_videos_arco ON videos (arco_id)');
     await database.execute(`
         UPDATE videos
         SET progresso = 100

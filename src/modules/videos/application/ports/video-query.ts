@@ -14,6 +14,9 @@ export interface VideoListItem {
     readonly altura: number | null;
     readonly tamanho_bytes: number | null;
     readonly mensagem_erro: string | null;
+    readonly arco_id: number | null;
+    readonly episodio_numero: number | null;
+    readonly sinopse: string;
 }
 
 export interface VideoDetails extends VideoListItem {

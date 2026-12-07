@@ -17,6 +17,7 @@ import {
     CreateCategory,
     DeleteCategory,
     ListCategories,
+    ManageArcs,
     RenameCategory,
 } from '../modules/categories/application/category-use-cases.js';
 import { SqliteCategoryRepository } from '../modules/categories/infrastructure/persistence/sqlite-category-repository.js';
@@ -43,6 +44,7 @@ import {
 import { VideoProcessingQueue } from '../modules/videos/application/video-processing-queue.js';
 import { backfillVideoData } from '../modules/videos/infrastructure/media/backfill-video-data.js';
 import { FfmpegVideoTranscoder } from '../modules/videos/infrastructure/media/ffmpeg-video-transcoder.js';
+import { EpisodeSynopsis } from '../modules/videos/infrastructure/media/episode-synopsis.js';
 import { SqliteProcessingHistoryRepository } from '../modules/videos/infrastructure/persistence/sqlite-processing-history-repository.js';
 import { SqliteVideoJobRepository } from '../modules/videos/infrastructure/persistence/sqlite-video-job-repository.js';
 import { SqliteVideoMarkerRepository } from '../modules/videos/infrastructure/persistence/sqlite-video-marker-repository.js';
@@ -94,6 +96,7 @@ export async function createApplication(): Promise<Application> {
         new ListCategories(categoryRepository),
         new RenameCategory(categoryRepository),
         new DeleteCategory(categoryRepository),
+        new ManageArcs(categoryRepository),
     );
 
     const videoRepository = new SqliteVideoRepository(database);
@@ -142,9 +145,19 @@ export async function createApplication(): Promise<Application> {
         videoRepository,
         markerRepository,
     );
+    const videoDetails = new GetVideoDetails(videoRepository);
+    const synopsis = new EpisodeSynopsis(
+        videoDetails,
+        videoStorage,
+        config.temporaryDirectory,
+        {
+            gemini: process.env.GEMINI_API_KEY?.trim(),
+            openai: process.env.OPENAI_API_KEY?.trim(),
+        },
+    );
     const videoController = new VideoController(
         new ListVideos(videoRepository),
-        new GetVideoDetails(videoRepository),
+        videoDetails,
         new UpdateVideo(videoRepository),
         new UpdateVideoThumbnail(
             videoRepository,
@@ -220,6 +233,9 @@ export async function createApplication(): Promise<Application> {
     app.use(createAccessControl(userService, authenticationEnabled));
     app.use(express.json({ limit: '1mb' }));
     app.use(express.static(config.publicDirectory));
+    app.get(['/biblioteca', '/series/:id', '/assistir/:id'], (_request, response) => {
+        response.sendFile(path.join(config.publicDirectory, 'index.html'));
+    });
     app.use('/auth', createUserRouter(userController));
     app.get('/events', processingEvents.connect);
     app.use(
@@ -230,7 +246,7 @@ export async function createApplication(): Promise<Application> {
     app.use(
         '/videos',
         protectMutations('admin', 'editor'),
-        createVideoRouter(videoController, upload.single('video')),
+        createVideoRouter(videoController, upload.single('video'), synopsis),
     );
     app.use('/videos', express.static(config.uploadsDirectory));
     app.use(
@@ -247,6 +263,8 @@ export async function createApplication(): Promise<Application> {
         app,
         config,
         database,
-        shutdown: () => processingQueue.shutdown(),
+        async shutdown() {
+            await Promise.all([processingQueue.shutdown(), synopsis.shutdown()]);
+        },
     };
 }

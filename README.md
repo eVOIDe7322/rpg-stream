@@ -10,6 +10,8 @@ Servidor de mídia self-hosted para organizar, converter e assistir a vídeos pe
 
 - Upload e conversão para HLS em uma fila persistente, com pausa, retomada e cancelamento.
 - Capas automáticas extraídas do vídeo, com seleção manual de outro momento.
+- Catálogo de RPGs com prévias em janela, imagem de fundo por série, arcos e episódios ordenados.
+- Sinopses curtas por episódio, escritas manualmente ou sugeridas pela API da OpenAI.
 - Pesquisa, filtros, ordenação, paginação, favoritos e controle de vídeos não assistidos.
 - Retomada automática da reprodução e marcadores de tempo por vídeo.
 - Histórico de processamento e atualizações em tempo real sobre a fila.
@@ -100,8 +102,18 @@ As variáveis podem ser definidas no ambiente do processo ou em um arquivo `.env
 | `TRASH_RETENTION_DAYS` | `30` | Dias até a exclusão automática de itens da lixeira. |
 | `TLS_CERT_FILE` | vazio | Caminho do certificado TLS. |
 | `TLS_KEY_FILE` | vazio | Caminho da chave privada TLS. |
+| `GEMINI_API_KEY` | vazio | Chave opcional da API do Gemini para sugerir sinopses. |
+| `OPENAI_API_KEY` | vazio | Chave opcional da API da OpenAI para sugerir sinopses. |
 
 `TLS_CERT_FILE` e `TLS_KEY_FILE` precisam ser informadas em conjunto. A variável legada `ACCESS_PIN` continua aceita apenas para migração e cria o usuário `admin`.
+
+### Sinopses de episódios
+
+Em **Editar vídeo**, escreva a sinopse ou selecione **Sugerir sinopse com IA** após a conversão do episódio. Escolha os primeiros 30 minutos (padrão) ou a primeira hora. O FFmpeg extrai só esse trecho. A sugestão entra no formulário para revisão antes de ser salva.
+
+Para usar o Gemini, defina `GEMINI_API_KEY` no `.env` e reinicie o servidor. O `gemini-3.5-flash-lite` recebe somente o áudio do trecho, com o volume normalizado, e gera a sinopse em uma chamada. O uso da faixa gratuita segue a cota de cada projeto. [Preços do Gemini](https://aistudio.google.com/docs/pricing#gemini-3-5-flash-lite) · [Cota do projeto](https://aistudio.google.com/rate-limit)
+
+Com apenas `OPENAI_API_KEY` configurada, o RPGStream transcreve o trecho com `gpt-transcribe` e redige a sinopse com `gpt-6-luna`. A cobrança da API é separada da assinatura do ChatGPT. Se ambas as chaves estiverem configuradas, o RPGStream usa o Gemini. Os arquivos de áudio temporários são apagados ao terminar. [Cobrança do ChatGPT e da API](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform)
 
 ## Usuários e segurança
 

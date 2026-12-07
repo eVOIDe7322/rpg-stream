@@ -22,6 +22,14 @@ export const videosApi = {
         );
     },
 
+    generateSynopsis(id, minutes) {
+        return jsonRequest(`/videos/${encodeURIComponent(id)}/sinopse-ia`, "POST", { minutos: minutes });
+    },
+
+    synopsisStatus(id, minutes) {
+        return request(`/videos/${encodeURIComponent(id)}/sinopse-ia?minutos=${minutes}`);
+    },
+
     updateThumbnail(id, timeSeconds) {
         return jsonRequest(
             `/videos/${encodeURIComponent(id)}/thumbnail`,
